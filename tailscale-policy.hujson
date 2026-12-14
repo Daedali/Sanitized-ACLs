@@ -1,0 +1,53 @@
+// Tailscale tailnet policy file (sanitized for public sharing)
+//
+// Goal: least-privilege access to a self-hosted Palworld game server.
+//   - Tailnet owner: full access to all devices, including SSH.
+//   - Shared (outside) users: game ports on the game server ONLY.
+//     No SSH, no RCON, no access to any other homelab services.
+//
+// Tailscale denies by default; only traffic matched by a grant is allowed.
+// Placeholders: you@example.com = tailnet owner, 100.x.y.z = server's Tailscale IP.
+{
+  "hosts": {
+    "scrub-server": "100.x.y.z"   // Palworld dedicated server (Linux, LinuxGSM)
+  },
+
+  "grants": [
+    // Owner: unrestricted access to all tailnet devices (SSH, Proxmox UI, Splunk, etc.)
+    {
+      "src": ["you@example.com"],
+      "dst": ["*"],
+      "ip":  ["*"]
+    },
+
+    // Shared users (anyone who accepted a device-share invite):
+    // Palworld game port + Steam query port, on the game server only.
+    // RCON (tcp:25575) is intentionally NOT granted, since it allows admin commands.
+    {
+      "src": ["autogroup:shared"],
+      "dst": ["scrub-server"],
+      "ip":  ["udp:8211", "udp:27015"]
+    }
+  ],
+
+  // Tailscale SSH: owner only, into owner's own devices.
+  // "check" mode requires periodic re-authentication.
+  "ssh": [
+    {
+      "action": "check",
+      "src":    ["you@example.com"],
+      "dst":    ["autogroup:self"],
+      "users":  ["autogroup:nonroot", "root"]
+    }
+  ],
+
+  // Policy tests run on every save; a change that breaks them is rejected.
+  "tests": [
+    // Owner must keep SSH access (prevents locking myself out)
+    { "src": "you@example.com", "accept": ["scrub-server:22"] }
+
+    // Example shared-user test (requires a real shared user's login):
+    // { "src": "friend@example.com", "proto": "udp",
+    //   "accept": ["scrub-server:8211"], "deny": ["scrub-server:22"] }
+  ]
+}
